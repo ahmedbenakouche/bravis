@@ -670,14 +670,11 @@ class CubeDiffOverlay:
         if display is not None:
             try:
                 display.SetVisibility(bool(self._enabled))
+                # Prefer SetVisibility2D (SetSliceIntersectionVisibility is deprecated).
                 display.SetVisibility2D(True)
                 display.SetVisibility3D(False)
                 display.SetColor(*color)
                 display.SetOpacity(0.0)
-                try:
-                    display.SetSliceIntersectionVisibility(True)
-                except Exception:
-                    pass
                 try:
                     display.SetSliceIntersectionOpacity(0.95)
                 except Exception:
