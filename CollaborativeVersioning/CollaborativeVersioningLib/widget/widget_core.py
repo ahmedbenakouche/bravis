@@ -95,6 +95,7 @@ from CollaborativeVersioningLib.GitHubAuth import (
     lane_local_and_origin_tips,
     parent_lane_slug,
     delete_local_unshared_version,
+    lanes_deriving_from_version,
     sha_is_shared_on_remote,
     decline_share_request,
     work_is_on_review_branch,

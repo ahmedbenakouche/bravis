@@ -743,6 +743,23 @@ class VersionsShareMixin:
         version_id = str((spec or {}).get("id") or "").strip()
         lane = str((spec or {}).get("branch") or "main").strip() or "main"
         display = self._versionDisplayTag(version_id)
+        local_path = getattr(self, "_local_project_path", None) or ""
+        bundle = getattr(self, "_project_history_bundle", None) or {}
+        sha = str((bundle.get("sha_by_id") or {}).get(version_id) or "").strip()
+        if not local_path or not sha:
+            self._appendFeed("Could not delete that version.", error=True)
+            return
+        blocking = lanes_deriving_from_version(local_path, sha, lane)
+        if blocking:
+            listed = ", ".join(blocking)
+            message = (
+                "Cannot delete %s: other branches still start from this version (%s).\n\n"
+                "Delete the versions on those branches first, then try again."
+                % (display, listed)
+            )
+            self._appendFeed(message, error=True)
+            slicer.util.errorDisplay(message, windowTitle="Delete version")
+            return
         tip_id = self._tipVersionIdForLane(lane)
         middle_note = ""
         if tip_id and tip_id != version_id:
@@ -758,12 +775,6 @@ class VersionsShareMixin:
             windowTitle="Delete version",
         )
         if not confirmed:
-            return
-        local_path = getattr(self, "_local_project_path", None) or ""
-        bundle = getattr(self, "_project_history_bundle", None) or {}
-        sha = str((bundle.get("sha_by_id") or {}).get(version_id) or "").strip()
-        if not local_path or not sha:
-            self._appendFeed("Could not delete that version.", error=True)
             return
         self._openProgress("Delete version", "Removing %s…" % display)
         try:

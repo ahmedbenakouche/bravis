@@ -104,6 +104,64 @@ def sha_is_shared_on_remote(repo_dir: str, sha: str) -> bool:
     shared = _shared_remote_shas(repo_dir, commit_by_sha)
     return tip.lower() in {item.lower() for item in shared}
 
+def _history_lane_key(lane: str) -> str:
+    """Stable lane id for comparisons (``main`` or normalized review path)."""
+    name = str(lane or "").strip()
+    if not name or name.lower() == "main":
+        return "main"
+    return normalize_lane_path(name) or name.lower()
+
+def lanes_deriving_from_version(
+    repo_dir: str, sha: str, lane: str = "main"
+) -> list[str]:
+    """Other review-lane slugs whose tip is this commit or a descendant of it.
+
+    Used to refuse Delete when side branches still fork from the node (avoids
+    rewriting history that silently moves the node under another lane).
+    """
+    if not repo_dir or not os.path.isdir(os.path.join(repo_dir, ".git")):
+        return []
+    target = _git_rev_parse(repo_dir, sha)
+    if not target:
+        return []
+    current = _history_lane_key(lane)
+    deriving: list[str] = []
+    seen: set[str] = set()
+    local_tips, remote_tips = _review_tips_local_and_remote(repo_dir)
+    for source in (local_tips, remote_tips):
+        for slug, bucket in (source or {}).items():
+            key = normalize_lane_path(slug) or str(slug or "").strip().lower()
+            if not key or key == current or key in seen:
+                continue
+            depends = False
+            for tip in bucket or []:
+                tip_sha = str(tip or "").strip()
+                if not tip_sha:
+                    continue
+                if tip_sha.lower() == target.lower() or _is_ancestor(
+                    repo_dir, target, tip_sha
+                ):
+                    depends = True
+                    break
+            if depends:
+                seen.add(key)
+                deriving.append(key)
+    deriving.sort()
+    return deriving
+
+def _refuse_delete_if_derived_lanes(
+    repo_dir: str, target: str, lane: str
+) -> None:
+    blocking = lanes_deriving_from_version(repo_dir, target, lane)
+    if not blocking:
+        return
+    listed = ", ".join(blocking)
+    raise GitHubAuthError(
+        "Cannot delete this version: other branches still start from it (%s).\n\n"
+        "Delete the versions on those branches first, then try again."
+        % listed
+    )
+
 def delete_local_unshared_version(repo_dir: str, sha: str, lane: str = "main") -> str:
     """Drop a local commit that was never shared. Returns the SHA to check out after.
 
@@ -113,6 +171,9 @@ def delete_local_unshared_version(repo_dir: str, sha: str, lane: str = "main") -
     Tip → move branch to parent.
     Middle → rebuild newer commits with the same file trees onto the parent
     (no patch rebase — avoids conflicts on full project snapshots).
+
+    Refuses when another review lane still forks from this commit (user must
+    delete those derived versions first).
 
     If that leaves a local-only review branch with no unique commits (DIY branch,
     not an assigned task on origin), the empty branch is removed and main is checked out.
@@ -133,6 +194,7 @@ def delete_local_unshared_version(repo_dir: str, sha: str, lane: str = "main") -
             "Shared versions cannot be deleted.\n\n"
             "Delete is only for versions saved on this computer and not shared yet."
         )
+    _refuse_delete_if_derived_lanes(repo_dir, target, lane)
     commit_by_sha = _read_repo_commits(repo_dir)
     chain = _first_parent_chain(commit_by_sha, branch_tip)
     if target not in set(chain):
