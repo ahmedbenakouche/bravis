@@ -1708,9 +1708,10 @@ class VersionHistoryCanvas(InteractiveGraphView):
 
     def sizeHint(self):
         # Compare dialogs: do not advertise scene size (huge graphs blow the window off-screen).
+        # PythonQt: minimumHeight/Width are int properties, not callables.
         if getattr(self, "fit_tight", False):
-            min_h = max(int(self.minimumHeight() or 0), 200)
-            min_w = max(int(self.minimumWidth() or 0), 320)
+            min_h = max(int(self.minimumHeight or 0), 200)
+            min_w = max(int(self.minimumWidth or 0), 320)
             return qt.QSize(min_w, min_h)
         try:
             return InteractiveGraphView.sizeHint(self)
@@ -1719,8 +1720,8 @@ class VersionHistoryCanvas(InteractiveGraphView):
 
     def minimumSizeHint(self):
         if getattr(self, "fit_tight", False):
-            min_h = max(int(self.minimumHeight() or 0), 160)
-            min_w = max(int(self.minimumWidth() or 0), 240)
+            min_h = max(int(self.minimumHeight or 0), 160)
+            min_w = max(int(self.minimumWidth or 0), 240)
             return qt.QSize(min_w, min_h)
         try:
             return InteractiveGraphView.minimumSizeHint(self)
