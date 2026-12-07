@@ -361,14 +361,14 @@ class CubeDiffOverlay:
             [float(ras[0]), float(ras[1]), float(ras[2]), 1.0], out
         )
         i, j, k = float(out[0]), float(out[1]), float(out[2])
-        # Inside the cube or on its faces. Nothing outside counts.
+        # Bounds are half-open voxel indices [i0,i1). In Slicer IJK, integers are
+        # voxel centers, so the painted slab spans [i0-0.5, i1-0.5] (same as wireframe).
         hits: list[dict] = []
         for cube in self._cubes:
-            if (
-                float(cube["i0"]) <= i <= float(cube["i1"])
-                and float(cube["j0"]) <= j <= float(cube["j1"])
-                and float(cube["k0"]) <= k <= float(cube["k1"])
-            ):
+            i0, i1 = float(cube["i0"]) - 0.5, float(cube["i1"]) - 0.5
+            j0, j1 = float(cube["j0"]) - 0.5, float(cube["j1"]) - 0.5
+            k0, k1 = float(cube["k0"]) - 0.5, float(cube["k1"]) - 0.5
+            if i0 <= i <= i1 and j0 <= j <= j1 and k0 <= k <= k1:
                 hits.append(cube)
         if not hits:
             return ""
@@ -717,9 +717,12 @@ class CubeDiffOverlay:
             (1, 3, 7, 5),
         )
         for cube in cubes:
-            i0, i1 = float(cube["i0"]), float(cube["i1"])
-            j0, j1 = float(cube["j0"]), float(cube["j1"])
-            k0, k1 = float(cube["k0"]), float(cube["k1"])
+            # Manifest bounds are half-open voxel indices [i0,i1) (same as label fill).
+            # Slicer IJK integers = voxel centers → outer faces at ±0.5, otherwise the
+            # far face sits on the next voxel center and yellow/blue disagree by 1 slice.
+            i0, i1 = float(cube["i0"]) - 0.5, float(cube["i1"]) - 0.5
+            j0, j1 = float(cube["j0"]) - 0.5, float(cube["j1"]) - 0.5
+            k0, k1 = float(cube["k0"]) - 0.5, float(cube["k1"]) - 0.5
             if abs(i1 - i0) < 1e-6:
                 i1 = i0 + 1.0
             if abs(j1 - j0) < 1e-6:
